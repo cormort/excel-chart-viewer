@@ -342,7 +342,9 @@ window.addEventListener('resize', () => Object.values(charts).forEach(c => c.res
 // ---------- Helpers ----------
 const num = v => {
   if (v === null || v === undefined || v === '') return null;
-  const n = typeof v === 'number' ? v : parseFloat(String(v).replace(/[,%\s]/g, ''));
+  // 會計報表的括號負數：(1,234) → -1234；括號內須全為數字，「(註1)」不算
+  const n = typeof v === 'number' ? v
+    : parseFloat(String(v).replace(/[,%\s]/g, '').replace(/^[(（](\d+\.?\d*|\.\d+)[)）]$/, '-$1'));
   return Number.isFinite(n) ? n : null;
 };
 
@@ -429,7 +431,8 @@ function initSlicer(prefix) {
 
 /** 兩邊都是數字就比數值，否則比字串 */
 function cmpValue(a, b) {
-  const na = num(a), nb = num(b);
+  const isItemNo = v => /^\s*[(（]/.test(v);   // 分類名稱「(1)、(2)」是項次，不當負數排
+  const na = isItemNo(a) ? null : num(a), nb = isItemNo(b) ? null : num(b);
   return (na !== null && nb !== null) ? na - nb : String(a).localeCompare(String(b), 'zh-Hant');
 }
 
@@ -1506,6 +1509,12 @@ function __selfCheck() {
   eq(m.mean, 5, 'mean'); eq(m.se, Math.sqrt(32 / 7 / 8), 'se = SD/√n（SD 用 n-1）');
   const f = linearFit([[1, 2], [2, 4], [3, 6]]);
   eq(f.slope, 2, 'slope'); eq(f.intercept, 0, 'intercept'); eq(f.r2, 1, 'r2');
+
+  // 括號負數
+  eq(num('(1,234)'), -1234, '括號負數'); eq(num('（ 56.5 ）'), -56.5, '全形括號負數'); eq(num('(5%)'), -5, '括號負百分比');
+  eq(num('1,234'), 1234, '千分位'); eq(num('-12%'), -12, '負百分比');
+  for (const t of ['(註1)', '(1)說明', '()', '(1)-(2)', '-']) if (num(t) !== null) throw new Error(`「${t}」不應視為負數`);
+  if (['(2)', '(1)'].sort(cmpValue)[0] !== '(1)') throw new Error('項次 (1)、(2) 應依序排列');
 
   // 描述統計測試（涵蓋正常值、單一值、含空值、含 NaN）
   const sNormal = calcStats([2, 4, 4, 4, 5, 5, 7, 9]);
