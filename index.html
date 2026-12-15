@@ -45,15 +45,15 @@
   .chart { width: 100%; height: 520px; margin-top: 20px; border: 1px solid #ddd; border-radius: 6px; }
   .file-load-status { margin-top: 10px; font-style: italic; font-size: .9em; }
 
-  #tableWrap { max-height: 600px; overflow: auto; border: 1px solid #ddd; border-radius: 6px; }
-  #tableWrap table { border-collapse: collapse; width: 100%; font-size: .9em; }
-  #tableWrap th, #tableWrap td { border: 1px solid #e3e3e3; padding: 6px 10px; text-align: left; white-space: nowrap; }
-  #tableWrap td.n { text-align: right; font-variant-numeric: tabular-nums; }
-  #tableWrap th { position: sticky; top: 0; background: #e9ecef; cursor: pointer; user-select: none; z-index: 1; }
-  #tableWrap th:hover { background: #dae0e5; }
-  #tableWrap th[aria-sort]::after { content: ' ▲'; color: #007bff; }
-  #tableWrap th[aria-sort="descending"]::after { content: ' ▼'; }
-  #tableWrap tbody tr:nth-child(even) { background: #fafafa; }
+  #tableWrap, #statsTableWrap { max-height: 600px; overflow: auto; border: 1px solid #ddd; border-radius: 6px; }
+  #tableWrap table, #statsTableWrap table { border-collapse: collapse; width: 100%; font-size: .9em; }
+  #tableWrap th, #tableWrap td, #statsTableWrap th, #statsTableWrap td { border: 1px solid #e3e3e3; padding: 6px 10px; text-align: left; white-space: nowrap; }
+  #tableWrap td.n, #statsTableWrap td.n { text-align: right; font-variant-numeric: tabular-nums; }
+  #tableWrap th, #statsTableWrap th { position: sticky; top: 0; background: #e9ecef; cursor: pointer; user-select: none; z-index: 1; }
+  #tableWrap th:hover, #statsTableWrap th:hover { background: #dae0e5; }
+  #tableWrap th[aria-sort]::after, #statsTableWrap th[aria-sort]::after { content: ' ▲'; color: #007bff; }
+  #tableWrap th[aria-sort="descending"]::after, #statsTableWrap th[aria-sort="descending"]::after { content: ' ▼'; }
+  #tableWrap tbody tr:nth-child(even), #statsTableWrap tbody tr:nth-child(even) { background: #fafafa; }
   #tableFilter { flex: 1; min-width: 200px; padding: 8px; border: 1px solid #ccc; border-radius: 4px; }
 
   .row.slicer { padding-bottom: 12px; border-bottom: 1px dashed #c3c9cf; }
@@ -83,6 +83,7 @@
     <button class="tab-button" data-tab="basicChartTab" disabled>3. 基本圖</button>
     <button class="tab-button" data-tab="comboChartTab" disabled>4. 組合圖</button>
     <button class="tab-button" data-tab="budgetTab" disabled>5. 預算決算</button>
+    <button class="tab-button" data-tab="statsTab" disabled>6. 描述統計</button>
   </div>
 
   <section id="loadFileTab" class="tab-content active">
@@ -286,6 +287,36 @@
       <div class="row"><label for="projectSelect">選擇計畫名稱:</label><select id="projectSelect"></select></div>
     </div>
     <div id="budgetChart" class="chart"><p class="msg">請先於「讀取檔案」分頁載入資料。</p></div>
+  </section>
+
+  <section id="statsTab" class="tab-content">
+    <h3 class="tab-main-title">描述統計</h3>
+    <div id="statsConfig" class="chart-config" hidden>
+      <h4>統計設定</h4>
+      <div class="row slicer">
+        <label for="statsSliceCol">先篩選 (可選):</label>
+        <select id="statsSliceCol"></select>
+        <select id="statsSliceVal" multiple size="5"></select>
+        <span id="statsSliceCount" class="slice-count"></span>
+        <span class="chart-help slice-count">只列出相異值 30 個以內的類別欄位（部門、基金、年度這類），金額欄位篩了沒意義所以不列。</span>
+      </div>
+      <div class="row">
+        <label for="statsVars">數值欄位 (多選):</label>
+        <select id="statsVars" multiple size="5"></select>
+        <span class="chart-help slice-count">按住 Ctrl 或 Cmd 鍵可多選多個數值欄位。</span>
+      </div>
+      <div class="row">
+        <label for="statsGroup">分組欄位 (可選):</label>
+        <select id="statsGroup"></select>
+        <span class="chart-help slice-count">依指定分類欄位分組；留空則將全部資料合成一列。</span>
+      </div>
+      <div class="row">
+        <button type="button" id="statsGo">產生統計表</button>
+        <button type="button" id="exportStatsCsvBtn" style="margin-left: 8px; background: #007bff; border-color: #007bff;" hidden>匯出統計表 (CSV)</button>
+        <span id="statsTableCount" class="file-load-status"></span>
+      </div>
+    </div>
+    <div id="statsTableWrap"><p class="msg">請先於「讀取檔案」分頁載入資料。</p></div>
   </section>
 </div>
 
@@ -492,14 +523,19 @@ let fileName = '';
 
 function resetUi() {
   rows = []; headers = [];
-  $('basicConfig').hidden = $('comboConfig').hidden = $('budgetConfig').hidden = true;
+  $('basicConfig').hidden = $('comboConfig').hidden = $('budgetConfig').hidden = $('statsConfig').hidden = true;
   document.querySelectorAll('.tab-button:not([data-tab="loadFileTab"])').forEach(b => b.disabled = true);
   showMessage('basicChart', '請先載入檔案並設定圖表選項。');
   showMessage('comboChart', '請先載入檔案並設定圖表選項。');
   showMessage('budgetChart', '請先載入檔案。');
   showMessage('tableWrap', '請先於「讀取檔案」分頁載入資料。');
+  showMessage('statsTableWrap', '請先於「讀取檔案」分頁載入資料。');
   $('tableFilter').value = '';
   $('tableCount').textContent = '';
+  if ($('exportStatsCsvBtn')) $('exportStatsCsvBtn').hidden = true;
+  if ($('statsTableCount')) $('statsTableCount').textContent = '';
+  currentStatsRows = [];
+  statsSortState = { col: null, dir: 1 };
 }
 
 $('fileInput').addEventListener('change', e => {
@@ -610,12 +646,14 @@ function loadSheet(sheetName) {
 
   initSlicer('basic');
   initSlicer('combo');
+  initSlicer('stats');
+  fillStatsSelects();
   restorePrefs();          // 同樣欄位組合的檔案，還原上次的選擇
 
   sortState = { col: null, dir: 1 };
   renderTable();
 
-  $('basicConfig').hidden = $('comboConfig').hidden = false;
+  $('basicConfig').hidden = $('comboConfig').hidden = $('statsConfig').hidden = false;
   document.querySelectorAll('.tab-button:not([data-tab="loadFileTab"])').forEach(b => b.disabled = false);
   setupBudgetTab();   // 欄位不合就會把「預算決算」分頁再關掉，所以要排在啟用之後
 
@@ -1163,6 +1201,8 @@ $('calcAddBtn').addEventListener('click', () => {
   restorePrefs();      // 重建下拉會清掉選擇，補回來
   initSlicer('basic');
   initSlicer('combo');
+  initSlicer('stats');
+  fillStatsSelects();
   renderTable();
   setupBudgetTab();
   $('calcName').value = '';
@@ -1187,6 +1227,221 @@ $('exportCsvBtn').addEventListener('click', () => {
   URL.revokeObjectURL(url);
 });
 
+// ---------- 描述統計 ----------
+let currentStatsRows = [];
+let statsSortState = { col: null, dir: 1 };
+
+const STATS_COLUMNS = [
+  { key: 'group', label: '分組', numeric: false },
+  { key: 'variable', label: '變數', numeric: false },
+  { key: 'n', label: 'N', numeric: true },
+  { key: 'mean', label: '平均', numeric: true },
+  { key: 'sd', label: '標準差', numeric: true },
+  { key: 'min', label: '最小', numeric: true },
+  { key: 'max', label: '最大', numeric: true },
+  { key: 'median', label: '中位數', numeric: true },
+  { key: 'q1', label: 'Q1', numeric: true },
+  { key: 'q3', label: 'Q3', numeric: true }
+];
+
+/** 判斷字串是否明顯為純文字（非空值、非 NaN、非數值） */
+function isClearlyText(v) {
+  if (typeof v === 'number') return false;
+  const s = String(v).trim().toLowerCase();
+  if (s === '' || s === 'nan' || s === 'null' || s === 'undefined' || s === 'n/a' || s === 'na' || s === '-') return false;
+  return num(v) === null;
+}
+
+/** 篩選出所有數值欄位（排除明顯純文字欄位；全空欄位保留以支援邊界測試） */
+function numericFields() {
+  return headers.filter(h => {
+    const vals = rows.map(r => r[h]).filter(v => v !== null && v !== undefined && v !== '');
+    if (!vals.length) return true;
+    return !vals.some(v => isClearlyText(v));
+  });
+}
+
+/** 填充描述統計欄位下拉選單 */
+function fillStatsSelects() {
+  const numCols = numericFields();
+  const varsSel = $('statsVars');
+  const prevVars = [...varsSel.selectedOptions].map(o => o.value);
+  varsSel.replaceChildren(...numCols.map(h => {
+    const opt = new Option(h, h);
+    if (prevVars.includes(h)) opt.selected = true;
+    return opt;
+  }));
+
+  const groupSel = $('statsGroup');
+  const prevGroup = groupSel.value;
+  fillSelect(groupSel, headers, '--不分組 (全體)--');
+  if (headers.includes(prevGroup)) groupSel.value = prevGroup;
+}
+
+/** 取得經過 slicer 切片過濾後的資料列 */
+function getStatsRows() {
+  const col = $('statsSliceCol')?.value;
+  const picked = col ? sliceValues('stats') : [];
+  if (!col || !picked.length) return rows;
+  const set = new Set(picked);
+  return rows.filter(r => set.has(String(r[col] ?? '')));
+}
+
+/** 純函式：計算單一陣列的各項統計量（排除空值、非數值、NaN） */
+function calcStats(values) {
+  const valid = (values ?? []).map(v => num(v)).filter(v => v !== null && !Number.isNaN(v));
+  const n = valid.length;
+  if (n === 0) {
+    return { n: 0, mean: null, sd: null, min: null, max: null, median: null, q1: null, q3: null };
+  }
+  const sorted = valid.slice().sort((a, b) => a - b);
+  const min = sorted[0];
+  const max = sorted[sorted.length - 1];
+  const m = meanSE(valid);
+  const mean = m.mean;
+  let sd = null;
+  if (n > 1) {
+    const variance = valid.reduce((a, v) => a + (v - mean) ** 2, 0) / (n - 1);
+    sd = Math.sqrt(variance);
+  }
+  const median = quantile(sorted, 0.5);
+  const q1 = quantile(sorted, 0.25);
+  const q3 = quantile(sorted, 0.75);
+  return { n, mean, sd, min, max, median, q1, q3 };
+}
+
+/** 格式化統計數值，若為 null 顯示全形破折號 '—' */
+function formatStatNum(v) {
+  if (v === null || v === undefined || Number.isNaN(v)) return '—';
+  if (typeof v !== 'number') return String(v);
+  const maxDigits = (Math.abs(v) > 0 && Math.abs(v) < 0.01) ? 4 : 2;
+  return v.toLocaleString('zh-Hant', { maximumFractionDigits: maxDigits });
+}
+
+/** 依目前 currentStatsRows 繪製表格 */
+function drawStatsTable() {
+  const wrap = $('statsTableWrap');
+  if (!currentStatsRows.length) {
+    wrap.replaceChildren();
+    return;
+  }
+
+  let view = currentStatsRows.slice();
+  if (statsSortState.col) {
+    const k = statsSortState.col, d = statsSortState.dir;
+    view.sort((a, b) => {
+      const va = a[k], vb = b[k];
+      const na = num(va), nb = num(vb);
+      if (na !== null && nb !== null) return (na - nb) * d;
+      if (na !== null) return -1 * d;
+      if (nb !== null) return 1 * d;
+      return String(va ?? '').localeCompare(String(vb ?? ''), 'zh-Hant') * d;
+    });
+  }
+
+  const table = document.createElement('table');
+  const thead = table.createTHead().insertRow();
+  STATS_COLUMNS.forEach(col => {
+    const th = document.createElement('th');
+    th.textContent = col.label;
+    th.dataset.col = col.key;
+    if (statsSortState.col === col.key) {
+      th.setAttribute('aria-sort', statsSortState.dir === 1 ? 'ascending' : 'descending');
+    }
+    thead.appendChild(th);
+  });
+
+  const tbody = table.createTBody();
+  view.forEach(r => {
+    const tr = tbody.insertRow();
+    STATS_COLUMNS.forEach(col => {
+      const td = tr.insertCell();
+      const raw = r[col.key];
+      if (col.numeric) {
+        td.className = 'n';
+        if (col.key === 'n') {
+          td.textContent = raw;
+        } else {
+          td.textContent = formatStatNum(raw);
+          if (raw !== null && raw !== undefined) td.title = String(raw);
+        }
+      } else {
+        td.textContent = raw === null || raw === undefined ? '' : String(raw);
+      }
+    });
+  });
+
+  wrap.replaceChildren(table);
+  $('exportStatsCsvBtn').hidden = false;
+  $('statsTableCount').textContent = `共 ${view.length} 列統計結果`;
+}
+
+/** 收集選取的欄位與分組並產生描述統計資料 */
+function renderStatsTable() {
+  savePrefs();
+  const selectedVars = [...$('statsVars').selectedOptions].map(o => o.value);
+  if (!selectedVars.length) return alert('描述統計：請至少選擇一個數值欄位！');
+
+  const srcRows = getStatsRows();
+  if (!srcRows.length) return showMessage('statsTableWrap', '篩選後沒有符合的資料。', true);
+
+  const groupCol = $('statsGroup').value;
+  const groups = groupCol
+    ? [...new Set(srcRows.map(r => String(r[groupCol] ?? '')))].sort(cmpValue)
+    : ['全部'];
+
+  currentStatsRows = [];
+  groups.forEach(g => {
+    const gRows = groupCol ? srcRows.filter(r => String(r[groupCol] ?? '') === g) : srcRows;
+    selectedVars.forEach(v => {
+      const vals = gRows.map(r => r[v]);
+      const st = calcStats(vals);
+      currentStatsRows.push({
+        group: g,
+        variable: v,
+        ...st
+      });
+    });
+  });
+
+  statsSortState = { col: null, dir: 1 };
+  drawStatsTable();
+}
+
+/** 匯出描述統計表格為 CSV */
+function exportStatsCsv() {
+  if (!currentStatsRows.length) return alert('沒有可匯出的統計資料。');
+  const cell = v => {
+    const t = v === null || v === undefined ? '' : String(v);
+    return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+  };
+  const hdrs = STATS_COLUMNS.map(c => c.label);
+  const rowsText = currentStatsRows.map(r => {
+    return STATS_COLUMNS.map(c => {
+      if (c.numeric) {
+        return c.key === 'n' ? cell(r.n) : cell(formatStatNum(r[c.key]));
+      }
+      return cell(r[c.key]);
+    }).join(',');
+  });
+  const csv = [hdrs.join(','), ...rowsText].join('\n');
+  const url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
+  const a = Object.assign(document.createElement('a'),
+    { href: url, download: (fileName || '資料').replace(/\.[^.]+$/, '') + '_描述統計.csv' });
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+$('statsGo').addEventListener('click', renderStatsTable);
+$('exportStatsCsvBtn').addEventListener('click', exportStatsCsv);
+$('statsTableWrap').addEventListener('click', e => {
+  const th = e.target.closest('th[data-col]');
+  if (!th) return;
+  const col = th.dataset.col;
+  statsSortState = { col, dir: statsSortState.col === col ? -statsSortState.dir : 1 };
+  drawStatsTable();
+});
+
 // ---------- 記住上次的選擇 ----------
 // 以「欄位組合」當 key，換到同樣格式的檔案時自動還原設定。
 // ponytail: 放 localStorage，清瀏覽器資料就沒了；這種便利性設定不值得更重的儲存。
@@ -1194,7 +1449,8 @@ const PREF_IDS = ['basicSliceCol', 'basicSliceVal', 'basicAgg', 'basicX', 'basic
                   'comboSliceCol', 'comboSliceVal', 'comboAgg', 'comboX', 'comboY1', 'comboType1',
                   'comboY2', 'comboType2',
                   'basicXScale', 'basicYScale', 'comboXScale', 'comboY1Scale', 'comboY2Scale',
-                  'basicSort', 'basicUnit', 'comboSort', 'comboUnit', 'basicFit'];
+                  'basicSort', 'basicUnit', 'comboSort', 'comboUnit', 'basicFit',
+                  'statsSliceCol', 'statsSliceVal', 'statsVars', 'statsGroup'];
 
 const prefKey = () => 'excel-chart-viewer:' + headers.join('|');
 
@@ -1203,6 +1459,7 @@ function savePrefs() {
   const data = {};
   for (const id of PREF_IDS) {
     const el = $(id);
+    if (!el) continue;
     data[id] = el.multiple ? [...el.selectedOptions].map(o => o.value) : el.value;
   }
   try { localStorage.setItem(prefKey(), JSON.stringify(data)); } catch { /* 無痕模式會丟例外，忽略 */ }
@@ -1213,24 +1470,25 @@ function restorePrefs() {
   try { data = JSON.parse(localStorage.getItem(prefKey()) || 'null'); } catch { return; }
   if (!data) return;
   // 先還原篩選欄位並觸發 onchange，值的選項才會存在
-  for (const p of ['basic', 'combo']) {
+  for (const p of ['basic', 'combo', 'stats']) {
     const col = $(p + 'SliceCol');
-    if (data[col.id] && [...col.options].some(o => o.value === data[col.id])) {
+    if (col && data[col.id] && [...col.options].some(o => o.value === data[col.id])) {
       col.value = data[col.id];
       col.onchange();
     }
   }
   for (const id of PREF_IDS) {
     const el = $(id), saved = data[id];
-    if (saved === undefined) continue;
+    if (!el || saved === undefined) continue;
     if (el.multiple) [...el.options].forEach(o => { o.selected = saved.includes(o.value); });
     else if ([...el.options].some(o => o.value === saved)) el.value = saved;
   }
   $('basicSliceVal').onchange();
   $('comboSliceVal').onchange();
+  if ($('statsSliceVal')) $('statsSliceVal').onchange();
 }
 
-document.querySelectorAll('#basicConfig select, #comboConfig select')
+document.querySelectorAll('#basicConfig select, #comboConfig select, #statsConfig select')
   .forEach(el => el.addEventListener('change', savePrefs));
 
 // ponytail: 統計函式的最小自我檢查，在 console 打 __selfCheck() 就會跑
@@ -1248,6 +1506,45 @@ function __selfCheck() {
   eq(m.mean, 5, 'mean'); eq(m.se, Math.sqrt(32 / 7 / 8), 'se = SD/√n（SD 用 n-1）');
   const f = linearFit([[1, 2], [2, 4], [3, 6]]);
   eq(f.slope, 2, 'slope'); eq(f.intercept, 0, 'intercept'); eq(f.r2, 1, 'r2');
+
+  // 描述統計測試（涵蓋正常值、單一值、含空值、含 NaN）
+  const sNormal = calcStats([2, 4, 4, 4, 5, 5, 7, 9]);
+  eq(sNormal.n, 8, 'calcStats normal n');
+  eq(sNormal.mean, 5, 'calcStats normal mean');
+  eq(sNormal.sd, Math.sqrt(32 / 7), 'calcStats normal sd');
+  eq(sNormal.min, 2, 'calcStats normal min');
+  eq(sNormal.max, 9, 'calcStats normal max');
+  eq(sNormal.median, 4.5, 'calcStats normal median');
+  eq(sNormal.q1, 4, 'calcStats normal q1');
+  eq(sNormal.q3, 5.5, 'calcStats normal q3');
+
+  const sSingle = calcStats([42]);
+  eq(sSingle.n, 1, 'calcStats single n');
+  eq(sSingle.mean, 42, 'calcStats single mean');
+  if (sSingle.sd !== null) throw new Error('calcStats single sd 應為 null');
+  eq(sSingle.min, 42, 'calcStats single min');
+  eq(sSingle.max, 42, 'calcStats single max');
+  eq(sSingle.median, 42, 'calcStats single median');
+  eq(sSingle.q1, 42, 'calcStats single q1');
+  eq(sSingle.q3, 42, 'calcStats single q3');
+
+  const sEmpty = calcStats([null, undefined, '', NaN, 'NaN', 'text']);
+  eq(sEmpty.n, 0, 'calcStats empty n');
+  if (sEmpty.mean !== null || sEmpty.sd !== null || sEmpty.min !== null || sEmpty.max !== null ||
+      sEmpty.median !== null || sEmpty.q1 !== null || sEmpty.q3 !== null) {
+    throw new Error('calcStats empty 各統計量應皆為 null');
+  }
+
+  const sMixed = calcStats([10, null, 20, NaN, 'NaN', '', 30]);
+  eq(sMixed.n, 3, 'calcStats mixed n');
+  eq(sMixed.mean, 20, 'calcStats mixed mean');
+  eq(sMixed.sd, 10, 'calcStats mixed sd');
+  eq(sMixed.min, 10, 'calcStats mixed min');
+  eq(sMixed.max, 30, 'calcStats mixed max');
+  eq(sMixed.median, 20, 'calcStats mixed median');
+  eq(sMixed.q1, 15, 'calcStats mixed q1');
+  eq(sMixed.q3, 25, 'calcStats mixed q3');
+
   return 'ok';
 }
 </script>
