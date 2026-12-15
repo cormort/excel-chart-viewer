@@ -51,7 +51,7 @@
 
 皆為 Apache-2.0，透過 cdnjs 載入：
 
-- [SheetJS](https://sheetjs.com/) 0.18.5 — 解析 xlsx / xls / csv
+- [SheetJS](https://sheetjs.com/) 0.20.3 — 解析 xlsx / xls / csv
 - [Apache ECharts](https://echarts.apache.org/) 5.6.0 — 繪圖
 
 ## 授權
